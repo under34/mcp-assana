@@ -1,0 +1,8 @@
+[mcp_servers.asana]
+command = "node"
+args = ["/home/under/projects/ai/mcp-assana/dist/server.js"]
+
+[mcp_servers.asana.env]
+ASANA_ACCESS_TOKEN = "your_asana_pat_here"
+ASANA_DEFAULT_WORKSPACE_GID = ""
+ASANA_ALLOWED_PROJECT_GIDS = ""
