@@ -2,6 +2,7 @@ import { AppConfig } from "../config.js";
 import { AppError, RateLimitError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { RetryContext, withRetry } from "../utils/retry.js";
+import { SearchTasksInput } from "../schemas/searchTasks.js";
 
 const ASANA_API_BASE_URL = "https://app.asana.com/api/1.0";
 
@@ -19,6 +20,24 @@ export interface AsanaProject {
   gid: string;
   name: string;
   archived?: boolean;
+}
+
+export interface AsanaTaskSummary {
+  gid: string;
+  name: string;
+  completed?: boolean;
+  due_on?: string | null;
+  permalink_url?: string;
+  assignee?: {
+    gid?: string;
+    name?: string;
+  } | null;
+  memberships?: Array<{
+    project?: {
+      gid?: string;
+      name?: string;
+    } | null;
+  }>;
 }
 
 function getRetryAfterMs(retryAfterHeader: string | null): number | undefined {
@@ -66,6 +85,55 @@ export class AsanaClient {
     }
 
     const response = await this.request<AsanaListResponse<AsanaProject>>(url);
+    return response.data;
+  }
+
+  async searchTasks(input: SearchTasksInput): Promise<AsanaTaskSummary[]> {
+    const url = new URL(
+      `${ASANA_API_BASE_URL}/workspaces/${input.workspace_gid}/tasks/search`
+    );
+
+    url.searchParams.set(
+      "opt_fields",
+      [
+        "gid",
+        "name",
+        "completed",
+        "due_on",
+        "permalink_url",
+        "assignee.gid",
+        "assignee.name",
+        "memberships.project.gid",
+        "memberships.project.name"
+      ].join(",")
+    );
+    url.searchParams.set("limit", String(input.limit));
+
+    if (input.text) {
+      url.searchParams.set("text", input.text);
+    }
+
+    if (input.project_gid) {
+      url.searchParams.set("projects.any", input.project_gid);
+    }
+
+    if (input.assignee_gid) {
+      url.searchParams.set("assignee.any", input.assignee_gid);
+    }
+
+    if (input.completed !== undefined) {
+      url.searchParams.set("completed", String(input.completed));
+    }
+
+    if (input.due_on_after) {
+      url.searchParams.set("due_on.after", input.due_on_after);
+    }
+
+    if (input.due_on_before) {
+      url.searchParams.set("due_on.before", input.due_on_before);
+    }
+
+    const response = await this.request<AsanaListResponse<AsanaTaskSummary>>(url);
     return response.data;
   }
 

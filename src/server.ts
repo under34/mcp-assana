@@ -5,11 +5,14 @@ import { z } from "zod";
 import { AsanaClient } from "./clients/asanaClient.js";
 import { getConfigScopeSummary, loadConfig } from "./config.js";
 import { ListProjectsInputSchema } from "./schemas/listProjects.js";
+import { SearchTasksInputSchema } from "./schemas/searchTasks.js";
 import { listProjectsTool } from "./tools/listProjects.js";
 import { listWorkspacesTool } from "./tools/listWorkspaces.js";
+import { searchTasksTool } from "./tools/searchTasks.js";
 import { logger } from "./utils/logger.js";
 import { ConfigurationError, RateLimitError, ValidationError, toAppError } from "./utils/errors.js";
 import { withRetry } from "./utils/retry.js";
+import { parseToolInput } from "./utils/validation.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -42,8 +45,27 @@ async function main(): Promise<void> {
       archived: z.boolean().optional()
     },
     async (input) => {
-      const parsedInput = ListProjectsInputSchema.parse(input);
+      const parsedInput = parseToolInput(ListProjectsInputSchema, input);
       return listProjectsTool(asanaClient, parsedInput);
+    }
+  );
+
+  server.tool(
+    "asana_search_tasks",
+    "Searches Asana tasks within a workspace using a constrained set of filters.",
+    {
+      workspace_gid: z.string().trim(),
+      text: z.string().trim().optional(),
+      project_gid: z.string().trim().optional(),
+      assignee_gid: z.string().trim().optional(),
+      completed: z.boolean().optional(),
+      due_on_after: z.string().trim().optional(),
+      due_on_before: z.string().trim().optional(),
+      limit: z.number().int().optional()
+    },
+    async (input) => {
+      const parsedInput = parseToolInput(SearchTasksInputSchema, input);
+      return searchTasksTool(asanaClient, parsedInput);
     }
   );
 
