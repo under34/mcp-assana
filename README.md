@@ -257,6 +257,10 @@ Recommended adoption path:
 2. Adopt controlled writes with `asana_create_task` and `asana_update_task`.
 3. Add `asana_add_comment` once task selection workflows are stable.
 
+## Manual Verification
+
+For a real-account validation pass, use the smoke checklist in [manual-smoke-test.md](/home/under/projects/ai/mcp-assana/docs/manual-smoke-test.md).
+
 ## Extension Guardrails
 
 When adding new tools, keep the MVP contract intact:
