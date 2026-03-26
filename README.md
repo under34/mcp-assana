@@ -89,20 +89,12 @@ ASANA_ALLOWED_PROJECT_GIDS = ""
 
 Replace `/absolute/path/to/asana-codex-mcp/dist/server.js` with the real absolute path on your machine.
 
-## Runtime Inspection Tools
-
-The server also exposes two local runtime inspection tools:
-
-- `asana_server_info`
-- `asana_validate_runtime`
-
-These help verify local setup and scope configuration alongside the V1 Asana tools.
-
 ## Validation Notes
 
 - `ASANA_ACCESS_TOKEN` must be present.
 - Workspace and project scope values must be numeric Asana gids.
 - Duplicate gids in `ASANA_ALLOWED_PROJECT_GIDS` are removed during config loading.
+- A local `.env` file is loaded automatically when present.
 - Startup failures return readable configuration errors.
 
 ## Tool Contracts

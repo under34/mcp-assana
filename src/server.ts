@@ -18,8 +18,7 @@ import { listWorkspacesTool } from "./tools/listWorkspaces.js";
 import { searchTasksTool } from "./tools/searchTasks.js";
 import { updateTaskTool } from "./tools/updateTask.js";
 import { logger } from "./utils/logger.js";
-import { ConfigurationError, RateLimitError, ValidationError, toAppError } from "./utils/errors.js";
-import { withRetry } from "./utils/retry.js";
+import { AppError, ConfigurationError, toAppError } from "./utils/errors.js";
 import { parseToolInput } from "./utils/validation.js";
 
 async function main(): Promise<void> {
@@ -136,73 +135,6 @@ async function main(): Promise<void> {
     }
   );
 
-  server.tool(
-    "asana_server_info",
-    "Returns the local MCP server foundation status and current configuration scope.",
-    {},
-    async () => ({
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              name: "asana-codex-mcp",
-              version: "0.1.0",
-              transport: "stdio",
-              hasDefaultWorkspace: scope.hasDefaultWorkspace,
-              allowedProjectGidCount: scope.allowedProjectGidCount,
-              scopeMode: scope.scopeMode
-            },
-            null,
-            2
-          )
-        }
-      ]
-    })
-  );
-
-  server.tool(
-    "asana_validate_runtime",
-    "Validates that the local runtime configuration is loaded and usable.",
-    {
-      expectWorkspaceScoped: z.boolean().optional()
-    },
-    async ({ expectWorkspaceScoped }) => {
-      if (
-        expectWorkspaceScoped !== undefined &&
-        typeof expectWorkspaceScoped !== "boolean"
-      ) {
-        throw new ValidationError("expectWorkspaceScoped must be a boolean when provided");
-      }
-
-      const result = await withRetry(
-        async () => {
-          const isWorkspaceScoped = scope.hasDefaultWorkspace;
-
-          return {
-            runtimeReady: true,
-            transport: "stdio",
-            workspaceScoped: isWorkspaceScoped,
-            scopeMode: scope.scopeMode,
-            expectationMet:
-              expectWorkspaceScoped === undefined ||
-              expectWorkspaceScoped === isWorkspaceScoped
-          };
-        },
-        () => false
-      );
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(result, null, 2)
-          }
-        ]
-      };
-    }
-  );
-
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }
@@ -217,7 +149,7 @@ main().catch((error: unknown) => {
       details: appError.details
     });
     console.error(appError.message);
-  } else if (error instanceof RateLimitError || error instanceof ValidationError) {
+  } else if (error instanceof AppError) {
     logger.error(appError.message, {
       event: "server.startup_error",
       code: appError.code,

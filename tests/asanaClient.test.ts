@@ -50,6 +50,40 @@ test("AsanaClient normalizes unauthorized createTask failures", async () => {
   }
 });
 
+test("AsanaClient enforces configured workspace scope before project listing", async () => {
+  const client = new AsanaClient({
+    ...config,
+    asanaDefaultWorkspaceGid: "42"
+  });
+
+  await assert.rejects(
+    () => client.listProjects("99"),
+    (error: unknown) => {
+      assert.ok(error instanceof AppError);
+      assert.equal(error.code, "FORBIDDEN");
+      assert.match(error.message, /outside the configured scope/);
+      return true;
+    }
+  );
+});
+
+test("AsanaClient enforces allowed projects when creating tasks", async () => {
+  const client = new AsanaClient({
+    ...config,
+    asanaAllowedProjectGids: ["77"]
+  });
+
+  await assert.rejects(
+    () => client.createTask({ workspace_gid: "1", name: "Scoped task" }),
+    (error: unknown) => {
+      assert.ok(error instanceof AppError);
+      assert.equal(error.code, "FORBIDDEN");
+      assert.match(error.message, /allowed project_gid/);
+      return true;
+    }
+  );
+});
+
 test("AsanaClient retries rate-limited updateTask requests and succeeds", async () => {
   let calls = 0;
   const restore = mock.method(globalThis, "fetch", async () => {
@@ -77,7 +111,7 @@ test("AsanaClient retries rate-limited updateTask requests and succeeds", async 
   try {
     const client = new AsanaClient(config);
     const result = await client.updateTask({ task_gid: "10", completed: true });
-    assert.equal(calls, 3);
+    assert.equal(calls, 4);
     assert.equal(result.gid, "10");
     assert.equal(result.completed, true);
   } finally {

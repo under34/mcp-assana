@@ -206,3 +206,24 @@ test("addCommentTool returns readable confirmation with task permalink", async (
     }
   });
 });
+
+test("addCommentTool keeps success result when permalink lookup fails", async () => {
+  const result = await addCommentTool(
+    {
+      addComment: async () => ({ gid: "11", resource_subtype: "comment_added" }),
+      getTask: async () => {
+        throw new Error("temporary lookup failure");
+      }
+    } as never,
+    { task_gid: "10", text: "Please verify" }
+  );
+
+  assert.deepEqual(readToolJson(result), {
+    comment: {
+      story_gid: "11",
+      task_gid: "10",
+      created: true,
+      task_permalink_url: null
+    }
+  });
+});

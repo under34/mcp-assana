@@ -133,10 +133,12 @@ export class AsanaClient {
     const response = await this.request<AsanaListResponse<AsanaWorkspace>>(url, {
       operationName: "list workspaces"
     });
-    return response.data;
+    return this.filterWorkspaces(response.data);
   }
 
   async listProjects(workspaceGid: string, archived?: boolean): Promise<AsanaProject[]> {
+    this.assertWorkspaceAccess(workspaceGid, "list projects");
+
     const url = new URL(`${ASANA_API_BASE_URL}/workspaces/${workspaceGid}/projects`);
     url.searchParams.set("opt_fields", "gid,name,archived");
 
@@ -147,10 +149,16 @@ export class AsanaClient {
     const response = await this.request<AsanaListResponse<AsanaProject>>(url, {
       operationName: "list projects"
     });
-    return response.data;
+    return this.filterProjects(response.data);
   }
 
   async searchTasks(input: SearchTasksInput): Promise<AsanaTaskSummary[]> {
+    this.assertWorkspaceAccess(input.workspace_gid, "search tasks");
+
+    if (input.project_gid) {
+      this.assertProjectAccess(input.project_gid, "search tasks");
+    }
+
     const url = new URL(
       `${ASANA_API_BASE_URL}/workspaces/${input.workspace_gid}/tasks/search`
     );
@@ -198,10 +206,90 @@ export class AsanaClient {
     const response = await this.request<AsanaListResponse<AsanaTaskSummary>>(url, {
       operationName: "search tasks"
     });
-    return response.data;
+    return this.filterTaskSummaries(response.data);
   }
 
   async getTask(taskGid: string): Promise<AsanaTaskDetail> {
+    const task = await this.fetchTask(taskGid, "get task");
+    this.assertTaskAccess(task, "get task");
+    return task;
+  }
+
+  async createTask(input: CreateTaskInput): Promise<AsanaTaskWriteResult> {
+    this.assertWorkspaceAccess(input.workspace_gid, "create task");
+
+    if (input.project_gid) {
+      this.assertProjectAccess(input.project_gid, "create task");
+    } else if (this.config.asanaAllowedProjectGids.length > 0) {
+      throw new AppError({
+        code: "FORBIDDEN",
+        message: "You must provide an allowed project_gid to create task in Asana."
+      });
+    }
+
+    const url = new URL(`${ASANA_API_BASE_URL}/tasks`);
+
+    const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
+      method: "POST",
+      operationName: "create task",
+      body: JSON.stringify({
+        data: {
+          workspace: input.workspace_gid,
+          name: input.name,
+          projects: input.project_gid ? [input.project_gid] : undefined,
+          notes: input.notes,
+          assignee: input.assignee_gid,
+          due_on: input.due_on
+        }
+      })
+    });
+
+    return response.data;
+  }
+
+  async updateTask(input: UpdateTaskInput): Promise<AsanaTaskWriteResult> {
+    const currentTask = await this.fetchTask(input.task_gid, "update task");
+    this.assertTaskAccess(currentTask, "update task");
+
+    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}`);
+
+    const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
+      method: "PUT",
+      operationName: "update task",
+      body: JSON.stringify({
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.notes !== undefined ? { notes: input.notes } : {}),
+          ...(input.assignee_gid !== undefined ? { assignee: input.assignee_gid } : {}),
+          ...(input.due_on !== undefined ? { due_on: input.due_on } : {}),
+          ...(input.completed !== undefined ? { completed: input.completed } : {})
+        }
+      })
+    });
+
+    return response.data;
+  }
+
+  async addComment(input: AddCommentInput): Promise<AsanaStoryWriteResult> {
+    const currentTask = await this.fetchTask(input.task_gid, "add comment");
+    this.assertTaskAccess(currentTask, "add comment");
+
+    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}/stories`);
+
+    const response = await this.request<{ data: AsanaStoryWriteResult }>(url, {
+      method: "POST",
+      operationName: "add comment",
+      body: JSON.stringify({
+        data: {
+          text: input.text
+        }
+      })
+    });
+
+    return response.data;
+  }
+
+  private async fetchTask(taskGid: string, operationName: string): Promise<AsanaTaskDetail> {
     const url = new URL(`${ASANA_API_BASE_URL}/tasks/${taskGid}`);
     url.searchParams.set(
       "opt_fields",
@@ -227,66 +315,90 @@ export class AsanaClient {
     );
 
     const response = await this.request<{ data: AsanaTaskDetail }>(url, {
-      operationName: "get task"
+      operationName
     });
     return response.data;
   }
 
-  async createTask(input: CreateTaskInput): Promise<AsanaTaskWriteResult> {
-    const url = new URL(`${ASANA_API_BASE_URL}/tasks`);
+  private filterWorkspaces(workspaces: AsanaWorkspace[]): AsanaWorkspace[] {
+    if (!this.config.asanaDefaultWorkspaceGid) {
+      return workspaces;
+    }
 
-    const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
-      method: "POST",
-      operationName: "create task",
-      body: JSON.stringify({
-        data: {
-          workspace: input.workspace_gid,
-          name: input.name,
-          projects: input.project_gid ? [input.project_gid] : undefined,
-          notes: input.notes,
-          assignee: input.assignee_gid,
-          due_on: input.due_on
-        }
-      })
-    });
-
-    return response.data;
+    return workspaces.filter(
+      (workspace) => workspace.gid === this.config.asanaDefaultWorkspaceGid
+    );
   }
 
-  async updateTask(input: UpdateTaskInput): Promise<AsanaTaskWriteResult> {
-    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}`);
+  private filterProjects(projects: AsanaProject[]): AsanaProject[] {
+    if (this.config.asanaAllowedProjectGids.length === 0) {
+      return projects;
+    }
 
-    const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
-      method: "PUT",
-      operationName: "update task",
-      body: JSON.stringify({
-        data: {
-          ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.notes !== undefined ? { notes: input.notes } : {}),
-          ...(input.assignee_gid !== undefined ? { assignee: input.assignee_gid } : {}),
-          ...(input.due_on !== undefined ? { due_on: input.due_on } : {}),
-          ...(input.completed !== undefined ? { completed: input.completed } : {})
-        }
-      })
-    });
-
-    return response.data;
+    return projects.filter((project) =>
+      this.config.asanaAllowedProjectGids.includes(project.gid)
+    );
   }
 
-  async addComment(input: AddCommentInput): Promise<AsanaStoryWriteResult> {
-    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}/stories`);
+  private filterTaskSummaries(tasks: AsanaTaskSummary[]): AsanaTaskSummary[] {
+    if (this.config.asanaAllowedProjectGids.length === 0) {
+      return tasks;
+    }
 
-    const response = await this.request<{ data: AsanaStoryWriteResult }>(url, {
-      method: "POST",
-      operationName: "add comment",
-      body: JSON.stringify({
-        data: {
-          text: input.text
-        }
+    return tasks.filter((task) =>
+      task.memberships?.some((membership) => {
+        const projectGid = membership.project?.gid;
+        return (
+          projectGid !== undefined &&
+          this.config.asanaAllowedProjectGids.includes(projectGid)
+        );
       })
+    );
+  }
+
+  private assertWorkspaceAccess(workspaceGid: string, operationName: string): void {
+    if (
+      this.config.asanaDefaultWorkspaceGid &&
+      workspaceGid !== this.config.asanaDefaultWorkspaceGid
+    ) {
+      throw new AppError({
+        code: "FORBIDDEN",
+        message: `Workspace ${workspaceGid} is outside the configured scope for ${operationName}.`
+      });
+    }
+  }
+
+  private assertProjectAccess(projectGid: string, operationName: string): void {
+    if (
+      this.config.asanaAllowedProjectGids.length > 0 &&
+      !this.config.asanaAllowedProjectGids.includes(projectGid)
+    ) {
+      throw new AppError({
+        code: "FORBIDDEN",
+        message: `Project ${projectGid} is outside the configured scope for ${operationName}.`
+      });
+    }
+  }
+
+  private assertTaskAccess(task: AsanaTaskDetail, operationName: string): void {
+    if (this.config.asanaAllowedProjectGids.length === 0) {
+      return;
+    }
+
+    const isAllowed = task.memberships?.some((membership) => {
+      const projectGid = membership.project?.gid;
+      return (
+        projectGid !== undefined &&
+        this.config.asanaAllowedProjectGids.includes(projectGid)
+      );
     });
 
-    return response.data;
+    if (!isAllowed) {
+      throw new AppError({
+        code: "FORBIDDEN",
+        message: `Task ${task.gid} is outside the configured project scope for ${operationName}.`
+      });
+    }
   }
 
   private async request<T>(url: URL, init: RequestOptions = {}): Promise<T> {

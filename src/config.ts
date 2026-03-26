@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { z } from "zod";
 
 import { AsanaGidSchema } from "./schemas/common.js";
@@ -11,15 +14,51 @@ const ConfigSchema = z.object({
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
 
+function loadDotEnvFile(cwd = process.cwd()): Record<string, string> {
+  const envPath = path.join(cwd, ".env");
+
+  if (!existsSync(envPath)) {
+    return {};
+  }
+
+  const contents = readFileSync(envPath, "utf8");
+  const entries = contents
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"))
+    .map((line) => {
+      const separatorIndex = line.indexOf("=");
+
+      if (separatorIndex < 0) {
+        return undefined;
+      }
+
+      const key = line.slice(0, separatorIndex).trim();
+      const rawValue = line.slice(separatorIndex + 1).trim();
+      const value = rawValue.replace(/^['"]|['"]$/g, "");
+
+      return [key, value] as const;
+    })
+    .filter((entry): entry is readonly [string, string] => Boolean(entry));
+
+  return Object.fromEntries(entries);
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const allowedProjectGids = (env.ASANA_ALLOWED_PROJECT_GIDS ?? "")
+  const envFileValues = loadDotEnvFile();
+  const resolvedEnv = {
+    ...envFileValues,
+    ...env
+  };
+
+  const allowedProjectGids = (resolvedEnv.ASANA_ALLOWED_PROJECT_GIDS ?? "")
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
 
   const result = ConfigSchema.safeParse({
-    asanaAccessToken: env.ASANA_ACCESS_TOKEN,
-    asanaDefaultWorkspaceGid: env.ASANA_DEFAULT_WORKSPACE_GID?.trim() || undefined,
+    asanaAccessToken: resolvedEnv.ASANA_ACCESS_TOKEN,
+    asanaDefaultWorkspaceGid: resolvedEnv.ASANA_DEFAULT_WORKSPACE_GID?.trim() || undefined,
     asanaAllowedProjectGids: [...new Set(allowedProjectGids)]
   });
 
