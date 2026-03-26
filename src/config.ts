@@ -1,21 +1,15 @@
 import { z } from "zod";
 
-const GidSchema = z.string().trim().regex(/^\d+$/, "must be a numeric Asana gid");
+import { AsanaGidSchema } from "./schemas/common.js";
+import { ConfigurationError } from "./utils/errors.js";
 
 const ConfigSchema = z.object({
   asanaAccessToken: z.string().trim().min(1, "must be provided"),
-  asanaDefaultWorkspaceGid: GidSchema.optional(),
-  asanaAllowedProjectGids: z.array(GidSchema).default([])
+  asanaDefaultWorkspaceGid: AsanaGidSchema.optional(),
+  asanaAllowedProjectGids: z.array(AsanaGidSchema).default([])
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
-
-export class ConfigurationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ConfigurationError";
-  }
-}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const allowedProjectGids = (env.ASANA_ALLOWED_PROJECT_GIDS ?? "")

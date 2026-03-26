@@ -2,11 +2,20 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { ConfigurationError, getConfigScopeSummary, loadConfig } from "./config.js";
+import { getConfigScopeSummary, loadConfig } from "./config.js";
+import { logger } from "./utils/logger.js";
+import { ConfigurationError, RateLimitError, ValidationError, toAppError } from "./utils/errors.js";
+import { withRetry } from "./utils/retry.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const scope = getConfigScopeSummary(config);
+  logger.info("Starting MCP server", {
+    event: "server.startup",
+    transport: "stdio",
+    scopeMode: scope.scopeMode,
+    asanaAccessToken: config.asanaAccessToken
+  });
 
   const server = new McpServer({
     name: "asana-codex-mcp",
@@ -45,25 +54,35 @@ async function main(): Promise<void> {
       expectWorkspaceScoped: z.boolean().optional()
     },
     async ({ expectWorkspaceScoped }) => {
-      const isWorkspaceScoped = scope.hasDefaultWorkspace;
+      if (
+        expectWorkspaceScoped !== undefined &&
+        typeof expectWorkspaceScoped !== "boolean"
+      ) {
+        throw new ValidationError("expectWorkspaceScoped must be a boolean when provided");
+      }
+
+      const result = await withRetry(
+        async () => {
+          const isWorkspaceScoped = scope.hasDefaultWorkspace;
+
+          return {
+            runtimeReady: true,
+            transport: "stdio",
+            workspaceScoped: isWorkspaceScoped,
+            scopeMode: scope.scopeMode,
+            expectationMet:
+              expectWorkspaceScoped === undefined ||
+              expectWorkspaceScoped === isWorkspaceScoped
+          };
+        },
+        () => false
+      );
 
       return {
         content: [
           {
             type: "text",
-            text: JSON.stringify(
-              {
-                runtimeReady: true,
-                transport: "stdio",
-                workspaceScoped: isWorkspaceScoped,
-                scopeMode: scope.scopeMode,
-                expectationMet:
-                  expectWorkspaceScoped === undefined ||
-                  expectWorkspaceScoped === isWorkspaceScoped
-              },
-              null,
-              2
-            )
+            text: JSON.stringify(result, null, 2)
           }
         ]
       };
@@ -75,12 +94,29 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
+  const appError = toAppError(error, "Failed to start asana-codex-mcp");
 
   if (error instanceof ConfigurationError) {
-    console.error(message);
+    logger.error(appError.message, {
+      event: "server.configuration_error",
+      code: appError.code,
+      details: appError.details
+    });
+    console.error(appError.message);
+  } else if (error instanceof RateLimitError || error instanceof ValidationError) {
+    logger.error(appError.message, {
+      event: "server.startup_error",
+      code: appError.code,
+      details: appError.details
+    });
+    console.error(`Failed to start asana-codex-mcp: ${appError.message}`);
   } else {
-    console.error(`Failed to start asana-codex-mcp: ${message}`);
+    logger.error(appError.message, {
+      event: "server.unexpected_error",
+      code: appError.code,
+      details: appError.details
+    });
+    console.error(`Failed to start asana-codex-mcp: ${appError.message}`);
   }
 
   process.exitCode = 1;
