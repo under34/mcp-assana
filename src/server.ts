@@ -4,11 +4,13 @@ import { z } from "zod";
 
 import { AsanaClient } from "./clients/asanaClient.js";
 import { getConfigScopeSummary, loadConfig } from "./config.js";
+import { AddCommentInputSchema } from "./schemas/addComment.js";
 import { CreateTaskInputSchema } from "./schemas/createTask.js";
 import { GetTaskInputSchema } from "./schemas/getTask.js";
 import { ListProjectsInputSchema } from "./schemas/listProjects.js";
 import { SearchTasksInputSchema } from "./schemas/searchTasks.js";
 import { UpdateTaskInputSchema } from "./schemas/updateTask.js";
+import { addCommentTool } from "./tools/addComment.js";
 import { createTaskTool } from "./tools/createTask.js";
 import { getTaskTool } from "./tools/getTask.js";
 import { listProjectsTool } from "./tools/listProjects.js";
@@ -53,6 +55,19 @@ async function main(): Promise<void> {
     async (input) => {
       const parsedInput = parseToolInput(ListProjectsInputSchema, input);
       return listProjectsTool(asanaClient, parsedInput);
+    }
+  );
+
+  server.tool(
+    "asana_add_comment",
+    "Adds a comment story to an existing Asana task.",
+    {
+      task_gid: z.string().trim(),
+      text: z.string().trim()
+    },
+    async (input) => {
+      const parsedInput = parseToolInput(AddCommentInputSchema, input);
+      return addCommentTool(asanaClient, parsedInput);
     }
   );
 

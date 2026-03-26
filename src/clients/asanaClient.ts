@@ -1,4 +1,5 @@
 import { AppConfig } from "../config.js";
+import { AddCommentInput } from "../schemas/addComment.js";
 import { CreateTaskInput } from "../schemas/createTask.js";
 import { AppError, RateLimitError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
@@ -83,6 +84,12 @@ export interface AsanaTaskWriteResult {
     gid?: string;
     name?: string;
   } | null;
+}
+
+export interface AsanaStoryWriteResult {
+  gid: string;
+  resource_subtype?: string;
+  text?: string | null;
 }
 
 function getRetryAfterMs(retryAfterHeader: string | null): number | undefined {
@@ -243,6 +250,21 @@ export class AsanaClient {
           ...(input.assignee_gid !== undefined ? { assignee: input.assignee_gid } : {}),
           ...(input.due_on !== undefined ? { due_on: input.due_on } : {}),
           ...(input.completed !== undefined ? { completed: input.completed } : {})
+        }
+      })
+    });
+
+    return response.data;
+  }
+
+  async addComment(input: AddCommentInput): Promise<AsanaStoryWriteResult> {
+    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}/stories`);
+
+    const response = await this.request<{ data: AsanaStoryWriteResult }>(url, {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          text: input.text
         }
       })
     });
