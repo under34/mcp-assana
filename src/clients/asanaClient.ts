@@ -1,4 +1,5 @@
 import { AppConfig } from "../config.js";
+import { CreateTaskInput } from "../schemas/createTask.js";
 import { AppError, RateLimitError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { RetryContext, withRetry } from "../utils/retry.js";
@@ -68,6 +69,19 @@ export interface AsanaTaskDetail {
     resource_subtype?: string;
     enabled?: boolean;
   }>;
+}
+
+export interface AsanaTaskWriteResult {
+  gid: string;
+  name: string;
+  completed?: boolean;
+  notes?: string | null;
+  due_on?: string | null;
+  permalink_url?: string | null;
+  assignee?: {
+    gid?: string;
+    name?: string;
+  } | null;
 }
 
 function getRetryAfterMs(retryAfterHeader: string | null): number | undefined {
@@ -196,12 +210,38 @@ export class AsanaClient {
     return response.data;
   }
 
-  private async request<T>(url: URL): Promise<T> {
+  async createTask(input: CreateTaskInput): Promise<AsanaTaskWriteResult> {
+    const url = new URL(`${ASANA_API_BASE_URL}/tasks`);
+
+    const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          workspace: input.workspace_gid,
+          name: input.name,
+          projects: input.project_gid ? [input.project_gid] : undefined,
+          notes: input.notes,
+          assignee: input.assignee_gid,
+          due_on: input.due_on
+        }
+      })
+    });
+
+    return response.data;
+  }
+
+  private async request<T>(
+    url: URL,
+    init: {
+      method?: "GET" | "POST" | "PUT";
+      body?: string;
+    } = {}
+  ): Promise<T> {
     return withRetry(
       async ({ attempt, maxAttempts }) => {
         logger.debug("Calling Asana API", {
           event: "asana.request",
-          method: "GET",
+          method: init.method ?? "GET",
           url: url.toString(),
           attempt,
           maxAttempts
@@ -211,11 +251,13 @@ export class AsanaClient {
 
         try {
           response = await fetch(url, {
-            method: "GET",
+            method: init.method ?? "GET",
             headers: {
               accept: "application/json",
-              authorization: `Bearer ${this.config.asanaAccessToken}`
-            }
+              authorization: `Bearer ${this.config.asanaAccessToken}`,
+              ...(init.body ? { "content-type": "application/json" } : {})
+            },
+            body: init.body
           });
         } catch (error) {
           throw new AppError({

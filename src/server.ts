@@ -4,9 +4,11 @@ import { z } from "zod";
 
 import { AsanaClient } from "./clients/asanaClient.js";
 import { getConfigScopeSummary, loadConfig } from "./config.js";
+import { CreateTaskInputSchema } from "./schemas/createTask.js";
 import { GetTaskInputSchema } from "./schemas/getTask.js";
 import { ListProjectsInputSchema } from "./schemas/listProjects.js";
 import { SearchTasksInputSchema } from "./schemas/searchTasks.js";
+import { createTaskTool } from "./tools/createTask.js";
 import { getTaskTool } from "./tools/getTask.js";
 import { listProjectsTool } from "./tools/listProjects.js";
 import { listWorkspacesTool } from "./tools/listWorkspaces.js";
@@ -49,6 +51,23 @@ async function main(): Promise<void> {
     async (input) => {
       const parsedInput = parseToolInput(ListProjectsInputSchema, input);
       return listProjectsTool(asanaClient, parsedInput);
+    }
+  );
+
+  server.tool(
+    "asana_create_task",
+    "Creates a new Asana task with a constrained set of supported fields.",
+    {
+      workspace_gid: z.string().trim(),
+      name: z.string().trim(),
+      project_gid: z.string().trim().optional(),
+      notes: z.string().trim().optional(),
+      assignee_gid: z.string().trim().optional(),
+      due_on: z.string().trim().optional()
+    },
+    async (input) => {
+      const parsedInput = parseToolInput(CreateTaskInputSchema, input);
+      return createTaskTool(asanaClient, parsedInput);
     }
   );
 
