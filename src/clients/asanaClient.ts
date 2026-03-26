@@ -1,0 +1,159 @@
+import { AppConfig } from "../config.js";
+import { AppError, RateLimitError } from "../utils/errors.js";
+import { logger } from "../utils/logger.js";
+import { RetryContext, withRetry } from "../utils/retry.js";
+
+const ASANA_API_BASE_URL = "https://app.asana.com/api/1.0";
+
+interface AsanaListResponse<T> {
+  data: T[];
+}
+
+export interface AsanaWorkspace {
+  gid: string;
+  name: string;
+  is_organization?: boolean;
+}
+
+export interface AsanaProject {
+  gid: string;
+  name: string;
+  archived?: boolean;
+}
+
+function getRetryAfterMs(retryAfterHeader: string | null): number | undefined {
+  if (!retryAfterHeader) {
+    return undefined;
+  }
+
+  const retryAfterSeconds = Number(retryAfterHeader);
+  if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0) {
+    return retryAfterSeconds * 1000;
+  }
+
+  return undefined;
+}
+
+function shouldRetry(error: unknown, _context: RetryContext): boolean {
+  if (error instanceof RateLimitError) {
+    return true;
+  }
+
+  if (error instanceof AppError) {
+    return error.code === "API_ERROR";
+  }
+
+  return false;
+}
+
+export class AsanaClient {
+  constructor(private readonly config: AppConfig) {}
+
+  async listWorkspaces(): Promise<AsanaWorkspace[]> {
+    const url = new URL(`${ASANA_API_BASE_URL}/workspaces`);
+    url.searchParams.set("opt_fields", "gid,name,is_organization");
+
+    const response = await this.request<AsanaListResponse<AsanaWorkspace>>(url);
+    return response.data;
+  }
+
+  async listProjects(workspaceGid: string, archived?: boolean): Promise<AsanaProject[]> {
+    const url = new URL(`${ASANA_API_BASE_URL}/workspaces/${workspaceGid}/projects`);
+    url.searchParams.set("opt_fields", "gid,name,archived");
+
+    if (archived !== undefined) {
+      url.searchParams.set("archived", String(archived));
+    }
+
+    const response = await this.request<AsanaListResponse<AsanaProject>>(url);
+    return response.data;
+  }
+
+  private async request<T>(url: URL): Promise<T> {
+    return withRetry(
+      async ({ attempt, maxAttempts }) => {
+        logger.debug("Calling Asana API", {
+          event: "asana.request",
+          method: "GET",
+          url: url.toString(),
+          attempt,
+          maxAttempts
+        });
+
+        let response: Response;
+
+        try {
+          response = await fetch(url, {
+            method: "GET",
+            headers: {
+              accept: "application/json",
+              authorization: `Bearer ${this.config.asanaAccessToken}`
+            }
+          });
+        } catch (error) {
+          throw new AppError({
+            code: "API_ERROR",
+            message: "Failed to reach Asana API.",
+            cause: error
+          });
+        }
+
+        if (!response.ok) {
+          throw await this.normalizeError(response);
+        }
+
+        return (await response.json()) as T;
+      },
+      shouldRetry
+    );
+  }
+
+  private async normalizeError(response: Response): Promise<AppError> {
+    const retryAfterMs = getRetryAfterMs(response.headers.get("retry-after"));
+    const responseBody = await response.text();
+
+    logger.warn("Asana API request failed", {
+      event: "asana.request_failed",
+      status: response.status,
+      retryAfterMs,
+      body: responseBody
+    });
+
+    switch (response.status) {
+      case 401:
+        return new AppError({
+          code: "UNAUTHORIZED",
+          message: "Asana authentication failed. Check ASANA_ACCESS_TOKEN."
+        });
+      case 403:
+        return new AppError({
+          code: "FORBIDDEN",
+          message: "Access to the requested Asana resource is forbidden."
+        });
+      case 404:
+        return new AppError({
+          code: "NOT_FOUND",
+          message: "The requested Asana resource was not found."
+        });
+      case 429:
+        return new RateLimitError(
+          "Asana rate limited the request. Retry after the indicated delay.",
+          retryAfterMs
+        );
+      default:
+        if (response.status >= 500) {
+          return new AppError({
+            code: "API_ERROR",
+            message: "Asana API is temporarily unavailable.",
+            details: { status: response.status }
+          });
+        }
+
+        return new AppError({
+          code: "API_ERROR",
+          message: `Asana API request failed with status ${response.status}.`,
+          details: { status: response.status }
+        });
+    }
+  }
+}

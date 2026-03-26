@@ -2,7 +2,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
+import { AsanaClient } from "./clients/asanaClient.js";
 import { getConfigScopeSummary, loadConfig } from "./config.js";
+import { ListProjectsInputSchema } from "./schemas/listProjects.js";
+import { listProjectsTool } from "./tools/listProjects.js";
+import { listWorkspacesTool } from "./tools/listWorkspaces.js";
 import { logger } from "./utils/logger.js";
 import { ConfigurationError, RateLimitError, ValidationError, toAppError } from "./utils/errors.js";
 import { withRetry } from "./utils/retry.js";
@@ -10,6 +14,7 @@ import { withRetry } from "./utils/retry.js";
 async function main(): Promise<void> {
   const config = loadConfig();
   const scope = getConfigScopeSummary(config);
+  const asanaClient = new AsanaClient(config);
   logger.info("Starting MCP server", {
     event: "server.startup",
     transport: "stdio",
@@ -21,6 +26,26 @@ async function main(): Promise<void> {
     name: "asana-codex-mcp",
     version: "0.1.0"
   });
+
+  server.tool(
+    "asana_list_workspaces",
+    "Lists the Asana workspaces available to the configured token.",
+    {},
+    async () => listWorkspacesTool(asanaClient)
+  );
+
+  server.tool(
+    "asana_list_projects",
+    "Lists Asana projects for a workspace, with optional archived filtering.",
+    {
+      workspace_gid: z.string().trim(),
+      archived: z.boolean().optional()
+    },
+    async (input) => {
+      const parsedInput = ListProjectsInputSchema.parse(input);
+      return listProjectsTool(asanaClient, parsedInput);
+    }
+  );
 
   server.tool(
     "asana_server_info",
