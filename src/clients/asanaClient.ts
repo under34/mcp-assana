@@ -40,6 +40,36 @@ export interface AsanaTaskSummary {
   }>;
 }
 
+export interface AsanaTaskDetail {
+  gid: string;
+  name: string;
+  completed?: boolean;
+  notes?: string | null;
+  due_on?: string | null;
+  permalink_url?: string | null;
+  assignee?: {
+    gid?: string;
+    name?: string;
+  } | null;
+  memberships?: Array<{
+    project?: {
+      gid?: string;
+      name?: string;
+    } | null;
+    section?: {
+      gid?: string;
+      name?: string;
+    } | null;
+  }>;
+  custom_fields?: Array<{
+    gid?: string;
+    name?: string;
+    display_value?: string | null;
+    resource_subtype?: string;
+    enabled?: boolean;
+  }>;
+}
+
 function getRetryAfterMs(retryAfterHeader: string | null): number | undefined {
   if (!retryAfterHeader) {
     return undefined;
@@ -134,6 +164,35 @@ export class AsanaClient {
     }
 
     const response = await this.request<AsanaListResponse<AsanaTaskSummary>>(url);
+    return response.data;
+  }
+
+  async getTask(taskGid: string): Promise<AsanaTaskDetail> {
+    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${taskGid}`);
+    url.searchParams.set(
+      "opt_fields",
+      [
+        "gid",
+        "name",
+        "completed",
+        "notes",
+        "due_on",
+        "permalink_url",
+        "assignee.gid",
+        "assignee.name",
+        "memberships.project.gid",
+        "memberships.project.name",
+        "memberships.section.gid",
+        "memberships.section.name",
+        "custom_fields.gid",
+        "custom_fields.name",
+        "custom_fields.display_value",
+        "custom_fields.resource_subtype",
+        "custom_fields.enabled"
+      ].join(",")
+    );
+
+    const response = await this.request<{ data: AsanaTaskDetail }>(url);
     return response.data;
   }
 

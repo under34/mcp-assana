@@ -4,8 +4,10 @@ import { z } from "zod";
 
 import { AsanaClient } from "./clients/asanaClient.js";
 import { getConfigScopeSummary, loadConfig } from "./config.js";
+import { GetTaskInputSchema } from "./schemas/getTask.js";
 import { ListProjectsInputSchema } from "./schemas/listProjects.js";
 import { SearchTasksInputSchema } from "./schemas/searchTasks.js";
+import { getTaskTool } from "./tools/getTask.js";
 import { listProjectsTool } from "./tools/listProjects.js";
 import { listWorkspacesTool } from "./tools/listWorkspaces.js";
 import { searchTasksTool } from "./tools/searchTasks.js";
@@ -47,6 +49,18 @@ async function main(): Promise<void> {
     async (input) => {
       const parsedInput = parseToolInput(ListProjectsInputSchema, input);
       return listProjectsTool(asanaClient, parsedInput);
+    }
+  );
+
+  server.tool(
+    "asana_get_task",
+    "Retrieves the current detailed state of a single Asana task by gid.",
+    {
+      task_gid: z.string().trim()
+    },
+    async (input) => {
+      const parsedInput = parseToolInput(GetTaskInputSchema, input);
+      return getTaskTool(asanaClient, parsedInput);
     }
   );
 

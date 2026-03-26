@@ -1,5 +1,6 @@
 import {
   AsanaProject,
+  AsanaTaskDetail,
   AsanaTaskSummary,
   AsanaWorkspace
 } from "../clients/asanaClient.js";
@@ -26,6 +27,36 @@ export interface TaskSummaryDto {
   } | null;
   project_names: string[];
   permalink_url: string | null;
+}
+
+export interface TaskDetailDto {
+  gid: string;
+  name: string;
+  completed: boolean;
+  notes: string | null;
+  due_on: string | null;
+  permalink_url: string | null;
+  assignee: {
+    gid: string | null;
+    name: string | null;
+  } | null;
+  memberships: Array<{
+    project: {
+      gid: string | null;
+      name: string | null;
+    } | null;
+    section: {
+      gid: string | null;
+      name: string | null;
+    } | null;
+  }>;
+  custom_fields: Array<{
+    gid: string | null;
+    name: string | null;
+    display_value: string | null;
+    resource_subtype: string | null;
+    enabled: boolean;
+  }>;
 }
 
 export function mapWorkspace(workspace: AsanaWorkspace): WorkspaceDto {
@@ -60,5 +91,45 @@ export function mapTaskSummary(task: AsanaTaskSummary): TaskSummaryDto {
         ?.map((membership) => membership.project?.name)
         .filter((name): name is string => Boolean(name)) ?? [],
     permalink_url: task.permalink_url ?? null
+  };
+}
+
+export function mapTaskDetail(task: AsanaTaskDetail): TaskDetailDto {
+  return {
+    gid: task.gid,
+    name: task.name,
+    completed: Boolean(task.completed),
+    notes: task.notes ?? null,
+    due_on: task.due_on ?? null,
+    permalink_url: task.permalink_url ?? null,
+    assignee: task.assignee
+      ? {
+          gid: task.assignee.gid ?? null,
+          name: task.assignee.name ?? null
+        }
+      : null,
+    memberships:
+      task.memberships?.map((membership) => ({
+        project: membership.project
+          ? {
+              gid: membership.project.gid ?? null,
+              name: membership.project.name ?? null
+            }
+          : null,
+        section: membership.section
+          ? {
+              gid: membership.section.gid ?? null,
+              name: membership.section.name ?? null
+            }
+          : null
+      })) ?? [],
+    custom_fields:
+      task.custom_fields?.map((field) => ({
+        gid: field.gid ?? null,
+        name: field.name ?? null,
+        display_value: field.display_value ?? null,
+        resource_subtype: field.resource_subtype ?? null,
+        enabled: Boolean(field.enabled)
+      })) ?? []
   };
 }
