@@ -4,6 +4,7 @@ import { AppError, RateLimitError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
 import { RetryContext, withRetry } from "../utils/retry.js";
 import { SearchTasksInput } from "../schemas/searchTasks.js";
+import { UpdateTaskInput } from "../schemas/updateTask.js";
 
 const ASANA_API_BASE_URL = "https://app.asana.com/api/1.0";
 
@@ -223,6 +224,25 @@ export class AsanaClient {
           notes: input.notes,
           assignee: input.assignee_gid,
           due_on: input.due_on
+        }
+      })
+    });
+
+    return response.data;
+  }
+
+  async updateTask(input: UpdateTaskInput): Promise<AsanaTaskWriteResult> {
+    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}`);
+
+    const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
+      method: "PUT",
+      body: JSON.stringify({
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.notes !== undefined ? { notes: input.notes } : {}),
+          ...(input.assignee_gid !== undefined ? { assignee: input.assignee_gid } : {}),
+          ...(input.due_on !== undefined ? { due_on: input.due_on } : {}),
+          ...(input.completed !== undefined ? { completed: input.completed } : {})
         }
       })
     });

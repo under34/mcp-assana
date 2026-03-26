@@ -8,11 +8,13 @@ import { CreateTaskInputSchema } from "./schemas/createTask.js";
 import { GetTaskInputSchema } from "./schemas/getTask.js";
 import { ListProjectsInputSchema } from "./schemas/listProjects.js";
 import { SearchTasksInputSchema } from "./schemas/searchTasks.js";
+import { UpdateTaskInputSchema } from "./schemas/updateTask.js";
 import { createTaskTool } from "./tools/createTask.js";
 import { getTaskTool } from "./tools/getTask.js";
 import { listProjectsTool } from "./tools/listProjects.js";
 import { listWorkspacesTool } from "./tools/listWorkspaces.js";
 import { searchTasksTool } from "./tools/searchTasks.js";
+import { updateTaskTool } from "./tools/updateTask.js";
 import { logger } from "./utils/logger.js";
 import { ConfigurationError, RateLimitError, ValidationError, toAppError } from "./utils/errors.js";
 import { withRetry } from "./utils/retry.js";
@@ -68,6 +70,23 @@ async function main(): Promise<void> {
     async (input) => {
       const parsedInput = parseToolInput(CreateTaskInputSchema, input);
       return createTaskTool(asanaClient, parsedInput);
+    }
+  );
+
+  server.tool(
+    "asana_update_task",
+    "Updates an existing Asana task using the supported mutable fields only.",
+    {
+      task_gid: z.string().trim(),
+      name: z.string().trim().optional(),
+      notes: z.string().trim().optional(),
+      assignee_gid: z.string().trim().optional(),
+      due_on: z.string().trim().optional(),
+      completed: z.boolean().optional()
+    },
+    async (input) => {
+      const parsedInput = parseToolInput(UpdateTaskInputSchema, input);
+      return updateTaskTool(asanaClient, parsedInput);
     }
   );
 
