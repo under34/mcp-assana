@@ -13,6 +13,12 @@ interface AsanaListResponse<T> {
   data: T[];
 }
 
+interface RequestOptions {
+  method?: "GET" | "POST" | "PUT";
+  body?: string;
+  operationName?: string;
+}
+
 export interface AsanaWorkspace {
   gid: string;
   name: string;
@@ -124,7 +130,9 @@ export class AsanaClient {
     const url = new URL(`${ASANA_API_BASE_URL}/workspaces`);
     url.searchParams.set("opt_fields", "gid,name,is_organization");
 
-    const response = await this.request<AsanaListResponse<AsanaWorkspace>>(url);
+    const response = await this.request<AsanaListResponse<AsanaWorkspace>>(url, {
+      operationName: "list workspaces"
+    });
     return response.data;
   }
 
@@ -136,7 +144,9 @@ export class AsanaClient {
       url.searchParams.set("archived", String(archived));
     }
 
-    const response = await this.request<AsanaListResponse<AsanaProject>>(url);
+    const response = await this.request<AsanaListResponse<AsanaProject>>(url, {
+      operationName: "list projects"
+    });
     return response.data;
   }
 
@@ -185,7 +195,9 @@ export class AsanaClient {
       url.searchParams.set("due_on.before", input.due_on_before);
     }
 
-    const response = await this.request<AsanaListResponse<AsanaTaskSummary>>(url);
+    const response = await this.request<AsanaListResponse<AsanaTaskSummary>>(url, {
+      operationName: "search tasks"
+    });
     return response.data;
   }
 
@@ -214,7 +226,9 @@ export class AsanaClient {
       ].join(",")
     );
 
-    const response = await this.request<{ data: AsanaTaskDetail }>(url);
+    const response = await this.request<{ data: AsanaTaskDetail }>(url, {
+      operationName: "get task"
+    });
     return response.data;
   }
 
@@ -223,6 +237,7 @@ export class AsanaClient {
 
     const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
       method: "POST",
+      operationName: "create task",
       body: JSON.stringify({
         data: {
           workspace: input.workspace_gid,
@@ -243,6 +258,7 @@ export class AsanaClient {
 
     const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
       method: "PUT",
+      operationName: "update task",
       body: JSON.stringify({
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
@@ -262,6 +278,7 @@ export class AsanaClient {
 
     const response = await this.request<{ data: AsanaStoryWriteResult }>(url, {
       method: "POST",
+      operationName: "add comment",
       body: JSON.stringify({
         data: {
           text: input.text
@@ -272,13 +289,7 @@ export class AsanaClient {
     return response.data;
   }
 
-  private async request<T>(
-    url: URL,
-    init: {
-      method?: "GET" | "POST" | "PUT";
-      body?: string;
-    } = {}
-  ): Promise<T> {
+  private async request<T>(url: URL, init: RequestOptions = {}): Promise<T> {
     return withRetry(
       async ({ attempt, maxAttempts }) => {
         logger.debug("Calling Asana API", {
@@ -310,7 +321,7 @@ export class AsanaClient {
         }
 
         if (!response.ok) {
-          throw await this.normalizeError(response);
+          throw await this.normalizeError(response, init.operationName ?? "complete the request");
         }
 
         return (await response.json()) as T;
@@ -319,51 +330,51 @@ export class AsanaClient {
     );
   }
 
-  private async normalizeError(response: Response): Promise<AppError> {
+  private async normalizeError(response: Response, operationName: string): Promise<AppError> {
     const retryAfterMs = getRetryAfterMs(response.headers.get("retry-after"));
-    const responseBody = await response.text();
+    await response.text();
 
     logger.warn("Asana API request failed", {
       event: "asana.request_failed",
+      operationName,
       status: response.status,
-      retryAfterMs,
-      body: responseBody
+      retryAfterMs
     });
 
     switch (response.status) {
       case 401:
         return new AppError({
           code: "UNAUTHORIZED",
-          message: "Asana authentication failed. Check ASANA_ACCESS_TOKEN."
+          message: `Asana authentication failed while attempting to ${operationName}. Check ASANA_ACCESS_TOKEN.`
         });
       case 403:
         return new AppError({
           code: "FORBIDDEN",
-          message: "Access to the requested Asana resource is forbidden."
+          message: `You do not have permission to ${operationName} in Asana.`
         });
       case 404:
         return new AppError({
           code: "NOT_FOUND",
-          message: "The requested Asana resource was not found."
+          message: `The target Asana resource for ${operationName} was not found or is inaccessible.`
         });
       case 429:
         return new RateLimitError(
-          "Asana rate limited the request. Retry after the indicated delay.",
+          `Asana rate limited the ${operationName} request. Retry after the indicated delay.`,
           retryAfterMs
         );
       default:
         if (response.status >= 500) {
           return new AppError({
             code: "API_ERROR",
-            message: "Asana API is temporarily unavailable.",
-            details: { status: response.status }
+            message: `Asana API is temporarily unavailable while attempting to ${operationName}.`,
+            details: { status: response.status, operationName }
           });
         }
 
         return new AppError({
           code: "API_ERROR",
-          message: `Asana API request failed with status ${response.status}.`,
-          details: { status: response.status }
+          message: `Asana rejected the ${operationName} request with status ${response.status}.`,
+          details: { status: response.status, operationName }
         });
     }
   }
