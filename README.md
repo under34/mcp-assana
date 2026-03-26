@@ -89,14 +89,14 @@ ASANA_ALLOWED_PROJECT_GIDS = ""
 
 Replace `/absolute/path/to/asana-codex-mcp/dist/server.js` with the real absolute path on your machine.
 
-## Current Bootstrap Tools
+## Runtime Inspection Tools
 
-The current foundation exposes temporary bootstrap tools:
+The server also exposes two local runtime inspection tools:
 
 - `asana_server_info`
 - `asana_validate_runtime`
 
-These exist to verify local runtime setup while the full V1 Asana toolset is being implemented.
+These help verify local setup and scope configuration alongside the V1 Asana tools.
 
 ## Validation Notes
 
@@ -104,3 +104,175 @@ These exist to verify local runtime setup while the full V1 Asana toolset is bei
 - Workspace and project scope values must be numeric Asana gids.
 - Duplicate gids in `ASANA_ALLOWED_PROJECT_GIDS` are removed during config loading.
 - Startup failures return readable configuration errors.
+
+## Tool Contracts
+
+Implemented V1 tools:
+
+### `asana_list_workspaces`
+
+Input:
+
+- no arguments
+
+Output:
+
+- `workspaces[]`
+- each item: `gid`, `name`
+
+Use when:
+
+- you need to discover the correct workspace before any project or task operation
+
+### `asana_list_projects`
+
+Input:
+
+- `workspace_gid` required
+- `archived` optional
+
+Output:
+
+- `workspace_gid`
+- `projects[]`
+- each item: `gid`, `name`, `archived`
+
+Use when:
+
+- you already know the workspace and need the correct project context
+
+### `asana_search_tasks`
+
+Input:
+
+- `workspace_gid` required
+- optional: `text`, `project_gid`, `assignee_gid`, `completed`, `due_on_after`, `due_on_before`, `limit`
+
+Output:
+
+- `workspace_gid`
+- `count`
+- `tasks[]`
+- each item: `gid`, `name`, `completed`, `due_on`, `assignee`, `project_names`, `permalink_url`
+
+Use when:
+
+- you need to identify the correct task before reading details or mutating it
+
+### `asana_get_task`
+
+Input:
+
+- `task_gid` required
+
+Output:
+
+- `task`
+- fields: `gid`, `name`, `completed`, `notes`, `due_on`, `permalink_url`, `assignee`, `memberships`, `custom_fields`
+
+Use when:
+
+- you need the current source of truth for a specific task
+- you need to verify state after a write operation
+
+### `asana_create_task`
+
+Input:
+
+- `workspace_gid` required
+- `name` required
+- optional: `project_gid`, `notes`, `assignee_gid`, `due_on`
+
+Output:
+
+- `task`
+- fields: `gid`, `name`, `completed`, `notes`, `due_on`, `permalink_url`, `assignee`
+
+Use when:
+
+- you need to create new tracked work directly from Codex
+
+### `asana_update_task`
+
+Input:
+
+- `task_gid` required
+- at least one of: `name`, `notes`, `assignee_gid`, `due_on`, `completed`
+
+Output:
+
+- `task`
+- fields: `gid`, `name`, `completed`, `notes`, `due_on`, `permalink_url`, `assignee`
+
+Use when:
+
+- you already know the exact task and need to update its operational state
+
+### `asana_add_comment`
+
+Input:
+
+- `task_gid` required
+- `text` required
+
+Output:
+
+- `comment`
+- fields: `story_gid`, `task_gid`, `created`, `task_permalink_url`
+
+Use when:
+
+- you want to add operational context after confirming the right task
+
+## Recommended Codex Workflows
+
+### Read Workflow
+
+1. Run `asana_list_workspaces` if the workspace is not known.
+2. Run `asana_list_projects` if the project context is unclear.
+3. Run `asana_search_tasks` with narrow filters.
+4. Run `asana_get_task` on the selected `task_gid`.
+
+### Create Workflow
+
+1. Identify the target workspace and optional project.
+2. Run `asana_create_task`.
+3. If needed, run `asana_get_task` on the returned `gid` for source-of-truth verification.
+
+### Update Workflow
+
+1. Use `asana_search_tasks` if the exact `task_gid` is not already known.
+2. Confirm the target with `asana_get_task`.
+3. Run `asana_update_task`.
+4. If the state must be rechecked, use `asana_get_task`, not search, as the final verification step.
+
+### Comment Workflow
+
+1. Use search and confirm first if the task selection is ambiguous.
+2. Run `asana_add_comment`.
+3. Use the returned `task_permalink_url` when you need a direct reference back to Asana.
+
+## Adoption Path
+
+This connector is intended to replace two weak patterns:
+
+- manual context switching between Codex and the Asana UI
+- ad hoc local scripts with inconsistent contracts and no shared safety rules
+
+Recommended adoption path:
+
+1. Start with read-only discovery using `asana_list_workspaces`, `asana_list_projects`, `asana_search_tasks`, and `asana_get_task`.
+2. Adopt controlled writes with `asana_create_task` and `asana_update_task`.
+3. Add `asana_add_comment` once task selection workflows are stable.
+
+## Extension Guardrails
+
+When adding new tools, keep the MVP contract intact:
+
+- do not add generic raw-request passthrough tools
+- keep all Asana HTTP calls inside `src/clients/asanaClient.ts`
+- validate every tool input through shared schemas and `parseToolInput`
+- return mapped DTOs, not raw Asana payloads
+- preserve structured redacted logging
+- prefer `get_task` over search for post-write verification
+- add tests for success, validation failure, and normalized API failure behavior
