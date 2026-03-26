@@ -2,10 +2,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { loadConfig } from "./config.js";
+import { ConfigurationError, getConfigScopeSummary, loadConfig } from "./config.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
+  const scope = getConfigScopeSummary(config);
 
   const server = new McpServer({
     name: "asana-codex-mcp",
@@ -25,8 +26,9 @@ async function main(): Promise<void> {
               name: "asana-codex-mcp",
               version: "0.1.0",
               transport: "stdio",
-              hasDefaultWorkspace: Boolean(config.asanaDefaultWorkspaceGid),
-              allowedProjectGidCount: config.asanaAllowedProjectGids.length
+              hasDefaultWorkspace: scope.hasDefaultWorkspace,
+              allowedProjectGidCount: scope.allowedProjectGidCount,
+              scopeMode: scope.scopeMode
             },
             null,
             2
@@ -43,7 +45,7 @@ async function main(): Promise<void> {
       expectWorkspaceScoped: z.boolean().optional()
     },
     async ({ expectWorkspaceScoped }) => {
-      const isWorkspaceScoped = Boolean(config.asanaDefaultWorkspaceGid);
+      const isWorkspaceScoped = scope.hasDefaultWorkspace;
 
       return {
         content: [
@@ -54,6 +56,7 @@ async function main(): Promise<void> {
                 runtimeReady: true,
                 transport: "stdio",
                 workspaceScoped: isWorkspaceScoped,
+                scopeMode: scope.scopeMode,
                 expectationMet:
                   expectWorkspaceScoped === undefined ||
                   expectWorkspaceScoped === isWorkspaceScoped
@@ -73,6 +76,12 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
-  console.error(`Failed to start asana-codex-mcp: ${message}`);
+
+  if (error instanceof ConfigurationError) {
+    console.error(message);
+  } else {
+    console.error(`Failed to start asana-codex-mcp: ${message}`);
+  }
+
   process.exitCode = 1;
 });
