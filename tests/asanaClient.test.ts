@@ -84,6 +84,48 @@ test("AsanaClient enforces allowed projects when creating tasks", async () => {
   );
 });
 
+test("AsanaClient lists sections for a project", async () => {
+  const restore = mock.method(globalThis, "fetch", async () =>
+    new Response(
+      JSON.stringify({
+        data: [
+          { gid: "3", name: "Backlog" },
+          { gid: "4", name: "DONE" }
+        ]
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    )
+  );
+
+  try {
+    const client = new AsanaClient(config);
+    const sections = await client.listSections("10");
+    assert.deepEqual(sections, [
+      { gid: "3", name: "Backlog" },
+      { gid: "4", name: "DONE" }
+    ]);
+  } finally {
+    restore.mock.restore();
+  }
+});
+
+test("AsanaClient enforces allowed projects when listing sections", async () => {
+  const client = new AsanaClient({
+    ...config,
+    asanaAllowedProjectGids: ["77"]
+  });
+
+  await assert.rejects(
+    () => client.listSections("99"),
+    (error: unknown) => {
+      assert.ok(error instanceof AppError);
+      assert.equal(error.code, "FORBIDDEN");
+      assert.match(error.message, /outside the configured scope/);
+      return true;
+    }
+  );
+});
+
 test("AsanaClient retries rate-limited updateTask requests and succeeds", async () => {
   let calls = 0;
   const restore = mock.method(globalThis, "fetch", async () => {

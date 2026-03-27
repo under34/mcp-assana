@@ -31,6 +31,11 @@ export interface AsanaProject {
   archived?: boolean;
 }
 
+export interface AsanaSection {
+  gid: string;
+  name: string;
+}
+
 export interface AsanaTaskSummary {
   gid: string;
   name: string;
@@ -150,6 +155,19 @@ export class AsanaClient {
       operationName: "list projects"
     });
     return this.filterProjects(response.data);
+  }
+
+  async listSections(projectGid: string): Promise<AsanaSection[]> {
+    this.assertProjectAccess(projectGid, "list sections");
+
+    const url = new URL(`${ASANA_API_BASE_URL}/projects/${projectGid}/sections`);
+    url.searchParams.set("opt_fields", "gid,name");
+
+    const response = await this.request<AsanaListResponse<AsanaSection>>(url, {
+      operationName: "list sections"
+    });
+
+    return response.data;
   }
 
   async searchTasks(input: SearchTasksInput): Promise<AsanaTaskSummary[]> {

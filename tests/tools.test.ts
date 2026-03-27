@@ -5,6 +5,7 @@ import { addCommentTool } from "../src/tools/addComment.js";
 import { createTaskTool } from "../src/tools/createTask.js";
 import { getTaskTool } from "../src/tools/getTask.js";
 import { listProjectsTool } from "../src/tools/listProjects.js";
+import { listSectionsTool } from "../src/tools/listSections.js";
 import { listWorkspacesTool } from "../src/tools/listWorkspaces.js";
 import { searchTasksTool } from "../src/tools/searchTasks.js";
 import { updateTaskTool } from "../src/tools/updateTask.js";
@@ -33,6 +34,26 @@ test("listProjectsTool returns simplified project DTOs", async () => {
   assert.deepEqual(readToolJson(result), {
     workspace_gid: "10",
     projects: [{ gid: "2", name: "Platform", archived: false }]
+  });
+});
+
+test("listSectionsTool returns simplified section DTOs", async () => {
+  const result = await listSectionsTool(
+    {
+      listSections: async () => [
+        { gid: "3", name: "Backlog" },
+        { gid: "4", name: "DONE" }
+      ]
+    } as never,
+    { project_gid: "10" }
+  );
+
+  assert.deepEqual(readToolJson(result), {
+    project_gid: "10",
+    sections: [
+      { gid: "3", name: "Backlog" },
+      { gid: "4", name: "DONE" }
+    ]
   });
 });
 

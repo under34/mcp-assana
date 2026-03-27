@@ -134,6 +134,22 @@ Use when:
 
 - you already know the workspace and need the correct project context
 
+### `asana_list_sections`
+
+Input:
+
+- `project_gid` required
+
+Output:
+
+- `project_gid`
+- `sections[]`
+- each item: `gid`, `name`
+
+Use when:
+
+- you know the project and need the available sections or columns such as `Backlog`, `In progress`, or `DONE`
+
 ### `asana_search_tasks`
 
 Input:
@@ -224,8 +240,9 @@ Use when:
 
 1. Run `asana_list_workspaces` if the workspace is not known.
 2. Run `asana_list_projects` if the project context is unclear.
-3. Run `asana_search_tasks` with narrow filters.
-4. Run `asana_get_task` on the selected `task_gid`.
+3. Run `asana_list_sections` if you need a target section gid for a move.
+4. Run `asana_search_tasks` with narrow filters.
+5. Run `asana_get_task` on the selected `task_gid`.
 
 ### Create Workflow
 

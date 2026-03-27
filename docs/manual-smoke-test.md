@@ -16,6 +16,7 @@ This checklist validates the local MVP against a real Asana account.
 3. Confirm the exposed Asana tool list contains exactly:
    - `asana_list_workspaces`
    - `asana_list_projects`
+   - `asana_list_sections`
    - `asana_search_tasks`
    - `asana_get_task`
    - `asana_create_task`
@@ -52,7 +53,20 @@ Expected:
 - respects the `archived` filter when provided
 - if allowed projects are configured, only allowed projects are returned
 
-### 3. Search Tasks
+### 3. List Sections
+
+Prompt:
+
+```text
+Use asana_list_sections for project_gid <project_gid>.
+```
+
+Expected:
+
+- returns only `gid` and `name`
+- can be used to discover the `DONE` section gid before moving a task
+
+### 4. Search Tasks
 
 Prompt:
 
@@ -66,7 +80,7 @@ Expected:
 - respects `limit`
 - optional filters work: `project_gid`, `assignee_gid`, `completed`, `due_on_after`, `due_on_before`
 
-### 4. Get Task
+### 5. Get Task
 
 Prompt:
 

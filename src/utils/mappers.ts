@@ -1,5 +1,6 @@
 import {
   AsanaProject,
+  AsanaSection,
   AsanaTaskDetail,
   AsanaTaskSummary,
   AsanaTaskWriteResult,
@@ -15,6 +16,11 @@ export interface ProjectDto {
   gid: string;
   name: string;
   archived: boolean;
+}
+
+export interface SectionDto {
+  gid: string;
+  name: string;
 }
 
 export interface TaskSummaryDto {
@@ -85,6 +91,13 @@ export function mapProject(project: AsanaProject): ProjectDto {
     gid: project.gid,
     name: project.name,
     archived: Boolean(project.archived)
+  };
+}
+
+export function mapSection(section: AsanaSection): SectionDto {
+  return {
+    gid: section.gid,
+    name: section.name
   };
 }
 

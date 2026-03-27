@@ -8,12 +8,14 @@ import { AddCommentInputSchema } from "./schemas/addComment.js";
 import { CreateTaskInputSchema } from "./schemas/createTask.js";
 import { GetTaskInputSchema } from "./schemas/getTask.js";
 import { ListProjectsInputSchema } from "./schemas/listProjects.js";
+import { ListSectionsInputSchema } from "./schemas/listSections.js";
 import { SearchTasksInputSchema } from "./schemas/searchTasks.js";
 import { UpdateTaskInputSchema } from "./schemas/updateTask.js";
 import { addCommentTool } from "./tools/addComment.js";
 import { createTaskTool } from "./tools/createTask.js";
 import { getTaskTool } from "./tools/getTask.js";
 import { listProjectsTool } from "./tools/listProjects.js";
+import { listSectionsTool } from "./tools/listSections.js";
 import { listWorkspacesTool } from "./tools/listWorkspaces.js";
 import { searchTasksTool } from "./tools/searchTasks.js";
 import { updateTaskTool } from "./tools/updateTask.js";
@@ -57,6 +59,18 @@ async function main(): Promise<void> {
     async (input) => {
       const parsedInput = parseToolInput(ListProjectsInputSchema, input);
       return listProjectsTool(asanaClient, parsedInput);
+    }
+  );
+
+  server.tool(
+    "asana_list_sections",
+    "Lists Asana sections for a project.",
+    {
+      project_gid: z.string().trim()
+    },
+    async (input) => {
+      const parsedInput = parseToolInput(ListSectionsInputSchema, input);
+      return listSectionsTool(asanaClient, parsedInput);
     }
   );
 
