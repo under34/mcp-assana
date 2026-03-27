@@ -189,7 +189,7 @@ Use when:
 Input:
 
 - `task_gid` required
-- at least one of: `name`, `notes`, `assignee_gid`, `due_on`, `completed`
+- at least one of: `name`, `notes`, `assignee_gid`, `due_on`, `completed`, `section_gid`
 
 Output:
 
@@ -199,6 +199,7 @@ Output:
 Use when:
 
 - you already know the exact task and need to update its operational state
+- you need to move a task into another section such as `DONE` by passing `section_gid`
 
 ### `asana_add_comment`
 

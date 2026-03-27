@@ -172,7 +172,7 @@ test("updateTaskTool returns post-update confirmation DTO", async () => {
         assignee: { gid: "9", name: "Under" }
       })
     } as never,
-    { task_gid: "8", completed: true }
+    { task_gid: "8", completed: true, section_gid: "5" }
   );
 
   assert.deepEqual(readToolJson(result), {

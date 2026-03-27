@@ -119,6 +119,97 @@ test("AsanaClient retries rate-limited updateTask requests and succeeds", async 
   }
 });
 
+test("AsanaClient moves a task to a section during updateTask", async () => {
+  const requests: Array<{ url: string; method: string; body: string | null }> = [];
+  let taskFetches = 0;
+
+  const restore = mock.method(globalThis, "fetch", async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? init.body : null;
+    requests.push({ url, method, body });
+
+    if (url.includes("/tasks/10?")) {
+      taskFetches += 1;
+
+      return new Response(
+        JSON.stringify({
+          data: {
+            gid: "10",
+            name: "Updated",
+            completed: taskFetches > 1,
+            notes: "note",
+            due_on: null,
+            permalink_url: "https://app.asana.com/0/10/10",
+            assignee: null,
+            memberships: [
+              {
+                project: { gid: "77", name: "assana-gpt-test" },
+                section:
+                  taskFetches > 1
+                    ? { gid: "999", name: "DONE" }
+                    : { gid: "5", name: "Backlog" }
+              }
+            ],
+            custom_fields: []
+          }
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }
+
+    if (url.endsWith("/tasks/10")) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            gid: "10",
+            name: "Updated",
+            completed: true,
+            notes: "note",
+            due_on: null,
+            permalink_url: "https://app.asana.com/0/10/10",
+            assignee: null
+          }
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }
+
+    if (url.endsWith("/sections/999/addTask")) {
+      return new Response(JSON.stringify({ data: {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    }
+
+    throw new Error(`Unexpected fetch call: ${method} ${url}`);
+  });
+
+  try {
+    const client = new AsanaClient(config);
+    const result = await client.updateTask({
+      task_gid: "10",
+      completed: true,
+      section_gid: "999"
+    });
+
+    assert.equal(result.gid, "10");
+    assert.equal(result.completed, true);
+    assert.equal(taskFetches, 2);
+    assert.equal(
+      requests.some(
+        (request) =>
+          request.url.endsWith("/sections/999/addTask") &&
+          request.method === "POST" &&
+          request.body === JSON.stringify({ data: { task: "10" } })
+      ),
+      true
+    );
+  } finally {
+    restore.mock.restore();
+  }
+});
+
 test("AsanaClient returns task detail for getTask", async () => {
   const restore = mock.method(globalThis, "fetch", async () =>
     new Response(

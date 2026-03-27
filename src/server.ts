@@ -22,6 +22,9 @@ import { AppError, ConfigurationError, toAppError } from "./utils/errors.js";
 import { parseToolInput } from "./utils/validation.js";
 
 async function main(): Promise<void> {
+  // Keep the stdio server process alive while waiting for incoming MCP messages.
+  process.stdin.resume();
+
   const config = loadConfig();
   const scope = getConfigScopeSummary(config);
   const asanaClient = new AsanaClient(config);
@@ -96,7 +99,8 @@ async function main(): Promise<void> {
       notes: z.string().trim().optional(),
       assignee_gid: z.string().trim().optional(),
       due_on: z.string().trim().optional(),
-      completed: z.boolean().optional()
+      completed: z.boolean().optional(),
+      section_gid: z.string().trim().optional()
     },
     async (input) => {
       const parsedInput = parseToolInput(UpdateTaskInputSchema, input);

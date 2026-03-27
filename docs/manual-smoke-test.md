@@ -103,7 +103,7 @@ Expected:
 Prompt:
 
 ```text
-Use asana_update_task for task_gid <created_task_gid> and set completed to true.
+Use asana_update_task for task_gid <created_task_gid> and set completed to true. If you want to move it to DONE, also pass section_gid <done_section_gid>.
 ```
 
 Expected:

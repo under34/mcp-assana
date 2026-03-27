@@ -9,7 +9,8 @@ export const UpdateTaskInputSchema = z
     notes: z.string().trim().min(1).optional(),
     assignee_gid: AsanaGidSchema.optional(),
     due_on: DateOnlySchema.optional(),
-    completed: z.boolean().optional()
+    completed: z.boolean().optional(),
+    section_gid: AsanaGidSchema.optional()
   })
   .superRefine((input, context) => {
     if (
@@ -17,7 +18,8 @@ export const UpdateTaskInputSchema = z
       input.notes === undefined &&
       input.assignee_gid === undefined &&
       input.due_on === undefined &&
-      input.completed === undefined
+      input.completed === undefined &&
+      input.section_gid === undefined
     ) {
       context.addIssue({
         code: "custom",

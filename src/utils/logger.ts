@@ -41,13 +41,8 @@ function writeLog(level: LogLevel, message: string, context: LogValue = {}): voi
   };
 
   const line = JSON.stringify(payload);
-
-  if (level === "error" || level === "warn") {
-    console.error(line);
-    return;
-  }
-
-  console.log(line);
+  // MCP stdio servers must keep stdout reserved for protocol frames only.
+  console.error(line);
 }
 
 export const logger = {

@@ -43,6 +43,11 @@ test("UpdateTaskInputSchema rejects empty update payloads", () => {
   assert.throws(() => UpdateTaskInputSchema.parse({ task_gid: "123" }));
 });
 
+test("UpdateTaskInputSchema accepts section moves as valid updates", () => {
+  const parsed = UpdateTaskInputSchema.parse({ task_gid: "123", section_gid: "999" });
+  assert.equal(parsed.section_gid, "999");
+});
+
 test("withRetry retries rate-limited operations within the bounded limit", async () => {
   let attempts = 0;
 
@@ -64,10 +69,10 @@ test("withRetry retries rate-limited operations within the bounded limit", async
 });
 
 test("logger redacts token and comment-like fields", () => {
-  const originalLog = console.log;
+  const originalError = console.error;
   const lines: string[] = [];
 
-  console.log = (message?: unknown) => {
+  console.error = (message?: unknown) => {
     lines.push(String(message));
   };
 
@@ -77,7 +82,7 @@ test("logger redacts token and comment-like fields", () => {
       commentText: "secret comment body"
     });
   } finally {
-    console.log = originalLog;
+    console.error = originalError;
   }
 
   assert.equal(lines.length, 1);

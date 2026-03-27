@@ -251,23 +251,48 @@ export class AsanaClient {
     const currentTask = await this.fetchTask(input.task_gid, "update task");
     this.assertTaskAccess(currentTask, "update task");
 
-    const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}`);
+    const taskUpdateData = {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.notes !== undefined ? { notes: input.notes } : {}),
+      ...(input.assignee_gid !== undefined ? { assignee: input.assignee_gid } : {}),
+      ...(input.due_on !== undefined ? { due_on: input.due_on } : {}),
+      ...(input.completed !== undefined ? { completed: input.completed } : {})
+    };
 
-    const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
-      method: "PUT",
-      operationName: "update task",
-      body: JSON.stringify({
-        data: {
-          ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.notes !== undefined ? { notes: input.notes } : {}),
-          ...(input.assignee_gid !== undefined ? { assignee: input.assignee_gid } : {}),
-          ...(input.due_on !== undefined ? { due_on: input.due_on } : {}),
-          ...(input.completed !== undefined ? { completed: input.completed } : {})
-        }
-      })
-    });
+    let responseData: AsanaTaskWriteResult | undefined;
 
-    return response.data;
+    if (Object.keys(taskUpdateData).length > 0) {
+      const url = new URL(`${ASANA_API_BASE_URL}/tasks/${input.task_gid}`);
+
+      const response = await this.request<{ data: AsanaTaskWriteResult }>(url, {
+        method: "PUT",
+        operationName: "update task",
+        body: JSON.stringify({
+          data: taskUpdateData
+        })
+      });
+
+      responseData = response.data;
+    }
+
+    if (input.section_gid) {
+      const sectionUrl = new URL(`${ASANA_API_BASE_URL}/sections/${input.section_gid}/addTask`);
+
+      await this.request<{ data?: unknown }>(sectionUrl, {
+        method: "POST",
+        operationName: "move task to section",
+        body: JSON.stringify({
+          data: {
+            task: input.task_gid
+          }
+        })
+      });
+
+      const movedTask = await this.fetchTask(input.task_gid, "update task");
+      return this.toTaskWriteResult(movedTask);
+    }
+
+    return responseData ?? this.toTaskWriteResult(currentTask);
   }
 
   async addComment(input: AddCommentInput): Promise<AsanaStoryWriteResult> {
@@ -399,6 +424,18 @@ export class AsanaClient {
         message: `Task ${task.gid} is outside the configured project scope for ${operationName}.`
       });
     }
+  }
+
+  private toTaskWriteResult(task: AsanaTaskDetail): AsanaTaskWriteResult {
+    return {
+      gid: task.gid,
+      name: task.name,
+      completed: task.completed,
+      notes: task.notes,
+      due_on: task.due_on,
+      permalink_url: task.permalink_url,
+      assignee: task.assignee
+    };
   }
 
   private async request<T>(url: URL, init: RequestOptions = {}): Promise<T> {
