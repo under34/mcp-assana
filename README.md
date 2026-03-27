@@ -8,6 +8,7 @@ This project is intentionally local-only.
 
 - Codex starts the server as a local child process.
 - The server communicates over `stdio`.
+- `stdout` is reserved for MCP protocol frames only; operational logs are emitted to `stderr`.
 - There is no public HTTP endpoint.
 - Authentication uses `ASANA_ACCESS_TOKEN` from the local environment.
 
@@ -237,7 +238,8 @@ Use when:
 1. Use `asana_search_tasks` if the exact `task_gid` is not already known.
 2. Confirm the target with `asana_get_task`.
 3. Run `asana_update_task`.
-4. If the state must be rechecked, use `asana_get_task`, not search, as the final verification step.
+4. Pass `section_gid` when the task also needs to be moved into another section such as `DONE`.
+5. If the state must be rechecked, use `asana_get_task`, not search, as the final verification step.
 
 ### Comment Workflow
 
@@ -273,3 +275,18 @@ When adding new tools, keep the MVP contract intact:
 - preserve structured redacted logging
 - prefer `get_task` over search for post-write verification
 - add tests for success, validation failure, and normalized API failure behavior
+
+## Live Smoke Notes
+
+The connector has been smoke-tested against a real Asana workspace for:
+
+- `asana_list_workspaces`
+- `asana_list_projects`
+- `asana_create_task`
+- `asana_get_task`
+- `asana_update_task`
+- `asana_add_comment`
+
+Observed caveat:
+
+- `asana_search_tasks` may return an Asana `402` on some accounts or plans even when the rest of the connector is working correctly. Treat that as an account/API capability issue first, not as proof that the local MCP server is broken.
